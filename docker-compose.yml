@@ -1,0 +1,72 @@
+services:
+  # Application Symfony
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: skillhub_app
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./src:/var/www/html
+      - ./logs:/var/log/apache2
+    environment:
+      - APP_ENV=dev
+      - APP_DEBUG=1
+      - DATABASE_URL=postgresql://skillhub_user:skillhub_secret_pwd@postgres:5432/skillhub?serverVersion=15&charset=utf8
+      - MONGO_URI=mongodb://mongo_user:mongo_secret_pwd@mongo:27017/skillhub_logs?authSource=admin
+      - MONGO_DB=skillhub_logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_started
+    networks:
+      - skillhub_network
+
+  # Base de données PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: skillhub_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: skillhub
+      POSTGRES_USER: skillhub_user
+      POSTGRES_PASSWORD: skillhub_secret_pwd
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./data/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U skillhub_user -d skillhub"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - skillhub_network
+
+  # Base de données MongoDB
+  mongo:
+    image: mongo:6
+    container_name: skillhub_mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mongo_user
+      MONGO_INITDB_ROOT_PASSWORD: mongo_secret_pwd
+      MONGO_INITDB_DATABASE: skillhub_logs
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - skillhub_network
+
+volumes:
+  postgres_data:
+  mongo_data:
+
+networks:
+  skillhub_network:
+    driver: bridge
